@@ -252,3 +252,117 @@ void DayOfYearToGregorian(int year, int dayOfYear, int &out month, int &out day)
 uint64 UnixFromGregorian(int year, int month, int day);
 void GetGregorianFromUnix(uint64 unixTime, int &out year, int &out month, int &out day);
 ```
+
+### 11. Calendar day indicators (event dots)
+
+When showing recurring events on a calendar grid, maintain a `bool[]` array (size 31) marking which days have events. Rebuild it each frame:
+
+```angelscript
+bool[] g_DaysWithEvents;
+void Main() { g_DaysWithEvents.Resize(31); while (true) { RebuildEventDays(); yield(); } }
+
+void RebuildEventDays() {
+    for (int i = 0; i < 31; i++) g_DaysWithEvents[i] = false;
+    // curWday = GetDayOfWeek(curYear, curMonth, curDay); // 0=Sun..6=Sat
+    int curDOW = (curWday == 0) ? 7 : curWday; // convert to 1=Mon..7=Sun
+    for (int i = 0; i < g_EventCount; i++) {
+        int diff = g_WeekDay[i] - curDOW;
+        int64 eventDay = curDay + diff;
+        if (eventDay >= 1 && eventDay <= 31) g_DaysWithEvents[eventDay - 1] = true;
+    }
+}
+
+// In DrawCalendar, tint cells that have events:
+bool hasEvent = g_DaysWithEvents[day - 1];
+if (hasEvent) {
+    UI::PushStyleColor(UI::Col::Button, vec4(0.4f, 0.8f, 0.4f, 0.25f));
+} else if (isToday) {
+    UI::PushStyleColor(UI::Col::Button, vec4(0.2f, 0.5f, 1.0f, 0.6f));
+}
+```
+
+For a compact green dot next to a day number (when the cell already has a moon icon, etc.):
+
+```angelscript
+UI::BeginGroup();
+UI::Button(dayLabel, vec2(-1, btnH));
+if (HasEventOnDay(...)) {
+    UI::SameLine();
+    UI::PushStyleColor(UI::Col::Text, vec4(0.3f, 1.0f, 0.4f, 0.9f));
+    UI::Text(".");
+    UI::PopStyleColor();
+}
+// ... moon icon ...
+UI::EndGroup();
+```
+
+Also enhance tooltips for event days:
+
+```angelscript
+if (UI::IsItemHovered()) {
+    UI::BeginTooltip();
+    // ... existing content ...
+    if (HasEventOnDay(...)) {
+        UI::Separator();
+        UI::PushStyleColor(UI::Col::Text, vec4(0.3f, 1.0f, 0.4f, 1.0f));
+        UI::Text("Event today!");
+        UI::PopStyleColor();
+    }
+    UI::EndTooltip();
+}
+```
+
+### 12. Upcoming events list with countdown
+
+After the calendar grid, show the next N recurring events sorted by time. Use `array<int64>` at function scope — it works:
+
+```angelscript
+array<int64> eTs;
+array<string> eLabel;
+int64 now = Time::Stamp;
+
+for (int i = 0; i < g_EventCount; i++) {
+    int64 ets = GetNextEventTs(g_WeekDay[i], g_Hour[i], g_Min[i]);
+    if (ets > now) { eTs.InsertLast(ets); eLabel.InsertLast(g_Label[i]); }
+}
+
+// Bubble sort ascending
+for (int a = 0; a < int(eTs.Length); a++)
+    for (int b = a + 1; b < int(eTs.Length); b++)
+        if (eTs[b] < eTs[a]) {
+            int64 t = eTs[a]; eTs[a] = eTs[b]; eTs[b] = t;
+            string l = eLabel[a]; eLabel[a] = eLabel[b]; eLabel[b] = l;
+        }
+
+int showCount = Math::Min(5, int(eTs.Length));
+for (int i = 0; i < showCount; i++) {
+    string ds = Time::FormatString("%a %H:%M", eTs[i]);
+    if (i == 0) { // next — green
+        UI::PushStyleColor(UI::Col::Text, vec4(0.3f, 1.0f, 0.5f, 1.0f));
+        UI::Text("> " + eLabel[i] + " " + ds);
+        UI::PopStyleColor();
+    } else {
+        UI::Text("  " + eLabel[i] + " " + ds);
+    }
+}
+
+// Countdown
+int64 diffSec = eTs[0] - now;
+int days = int(diffSec / 86400);
+int hours = int((diffSec % 86400) / 3600);
+int mins = int((diffSec % 3600) / 60);
+UI::TextDisabled("Next in: " + tostring(days) + "d " + Fmt2(hours) + "h " + Fmt2(mins) + "m");
+```
+
+### 13. Adding features to existing multi-file plugins
+
+When modifying a plugin with multiple `.as` source files, changes typically span 4 files:
+
+| File | What to add |
+|------|-------------|
+| `src/config/Settings.as` | Event arrays + `InitSchedule()` + setting toggle bool |
+| `src/core/CalendarMath.as` | `GetWeekdayFromUnix()`, `GetNextEventTs()`, `HasEventOnDate()` |
+| `src/ui/CalendarWindow.as` | Green dots in grid, tooltip enhancement, upcoming events section |
+| `Main.as` | Call `InitSchedule()` before the main loop |
+
+Helper functions go in CalendarMath. Settings toggle goes in Settings.as so user can disable the feature in Openplanet settings UI. UI rendering stays in the UI file.
