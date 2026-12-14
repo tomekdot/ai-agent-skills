@@ -227,6 +227,23 @@ what the task needs (index at the bottom).
    better", audit for duplicated info and flat value strings first — those are
    their recurring complaints.
 
+23. **A dashboard that sizes itself must also pin its own scrollbars.** Reserve
+   exactly the space each fixed section consumes - measure it
+   (`UI::MeasureString("X").y` plus the item spacing) instead of keeping a magic
+   constant - and floor the leftover height to whole pixels. In ImGui a window
+   scrollbar is not cosmetic: when it appears it narrows the content, the
+   narrower content re-wraps the toolbar, the wrapped toolbar gets taller, and
+   the scrollbar toggles again - the layout visibly flickers while the user
+   drags the window edge. Consequences: give a self-sizing shell
+   `NoScrollbar | NoScrollWithMouse`, allow exactly ONE scrolling owner per
+   panel (the table inside a child, not the child too), and never inflate a
+   panel width past `GetContentRegionAvail()` (a horizontal scrollbar costs
+   height the same way). The same applies to auto-repositioning: an
+   "if off-screen, snap back" check must be skipped while
+   `UI::IsMouseDragging()` is true, or it fights the user's resize and the
+   window jumps. Verify the fix by resizing in game - a static pass only proves
+   it compiles.
+
 ## Project documentation convention (where knowledge lives)
 
 For OpenPlanet plugin projects **on disk**, the user's preferred layout:
