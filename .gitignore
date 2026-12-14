@@ -1,0 +1,2 @@
+# Agent runtime state inside skill folders, not skill content.
+skills/**/memory/
