@@ -1,0 +1,24 @@
+# Dependabot Configuration Template
+
+## `.github/dependabot.yml`
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    reviewers:
+      - "tomekdot"
+```
+
+## When to Add
+- On all Python repos with `requirements.txt`
+- User explicitly wants dependabot on repos
+
+## Setup
+1. Create `.github/dependabot.yml` in repo root
+2. Commit and push
+3. Enable dependabot in GitHub repo settings (Settings → Security → Dependabot)
