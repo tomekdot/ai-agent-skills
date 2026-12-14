@@ -2,9 +2,6 @@
 name: openplanet-plugin-dev
 description: Create, debug, structure, and run Openplanet AngelScript plugins for Trackmania 2020 (TMNEXT) and ManiaPlanet 4 (TM2/MP4). Covers API quirks, AngelScript pitfalls, performance patterns, the launch/verify loop, MP4 API-mismatch fixes, and proven templates. Use when building, debugging, reviewing, or launching Openplanet plugins.
 version: 3.0.0
-metadata:
-  openclaw:
-    tags: [openplanet, trackmania, angelscript, plugin, game-modding]
 ---
 
 # Openplanet Plugin Development

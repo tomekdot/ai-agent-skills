@@ -22,6 +22,12 @@ Thank you for your interest in contributing! 🎉
 6. Push: `git push origin feature/my-feature`
 7. Open a Pull Request
 
+## Skill Format
+Every `SKILL.md` follows the portable format in [SKILL-FORMAT.md](SKILL-FORMAT.md):
+only `name` + `description` are required, and agent-specific extras go in a
+namespaced `metadata:` block (or nowhere). Do not add a single runtime's
+namespace to a shared skill.
+
 ## Code Style
 - Python: PEP 8, type hints where possible
 - JavaScript/Apps Script: camelCase, JSDoc comments
