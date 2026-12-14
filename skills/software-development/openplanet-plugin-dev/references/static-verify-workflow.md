@@ -87,6 +87,142 @@ Rule of thumb for the report:
 Report the verdict honestly as "static verification only, final compile is the
 game runtime's job" — never claim a clean compile you didn't run.
 
+## Prove the gate is non-vacuous before trusting a CLEAN verdict
+
+A gate that scans for a bug it cannot find always reports success. After a
+passing run, inject a known-bad construct into a **sandbox copy** and re-run
+the same gate; it must report FAIL. A `CLEAN` verdict from a gate you have
+never falsified is nearly worthless — it is indistinguishable from a gate
+that silently fails to parse its input.
+
+```python
+# e.g. substitute a member that does not exist, assert the gate rejects it
+bad = src.replace("app.RootMap.VehicleName", "app.RootMap.NoSuchMember")
+assert not has_member("CGameCtnChallenge", "NoSuchMember")   # gate catches it
+```
+
+## Global-symbol resolution: catch used-but-undeclared before the reload
+
+AngelScript gives no warning for a symbol that is never declared — it only
+appears as `ERR : Identifier 'X' is not declared` at the next reload. Renaming a
+global (or adding a new one) and missing a reference is the single most common
+self-inflicted compile failure in a multi-file plugin, because the declaration
+lives in a *different* file from the use.
+
+Run this over the whole `src/` tree before every reload. It is cheap and it
+catches exactly the class of error a brace-balance pass cannot see:
+
+```python
+import re, glob, os
+files = sorted(glob.glob(SRC + r"/**/*.as", recursive=True))
+
+declared = set()
+for f in files:
+    s = open(f, encoding="utf-8").read()
+    s = re.sub(r"/\*.*?\*/", "", s, flags=re.S); s = re.sub(r"//[^\n]*", "", s)
+    # scalars, containers, and Namespaced@ handles all declare globals
+    for pat in (r"\b(?:int64|int|uint|uint64|float|bool|string|double)\s+(?:@)?(g_\w+|S_\w+)",
+                r"\b(?:array<\w+>|dictionary)(?:@\s*|\s*)(g_\w+)\s*(?:=\s*\w+\(\))?",
+                r"\b\w+::\w+@\s+(g_\w+)\s*="):
+        declared.update(m.group(1) for m in re.finditer(pat, s))
+
+used = {}
+for f in files:
+    s = open(f, encoding="utf-8").read()
+    s = re.sub(r"/\*.*?\*/", "", s, flags=re.S); s = re.sub(r"//[^\n]*", "", s)
+    for m in re.finditer(r"(?<![\w.@])([gS]_\w+)", s):
+        used.setdefault(m.group(1), set()).add(os.path.basename(f))
+
+missing = {k: v for k, v in used.items() if k not in declared}
+for k, v in sorted(missing.items()):
+    print(f"UNDECLARED {k} used in {sorted(v)}")
+```
+
+The three declaration patterns matter: a plain `int64 g_X`, a container
+`dictionary g_X = dictionary()`, and a namespaced handle
+`UI::Texture@ g_X = null;`. Missing the third is how a namespaced handle gets
+falsely reported — reconcile any hit against the three forms before believing it.
+
+**After a rename, grep for the old name too** — a stale reference inside a
+`ResetModelScore()`-style helper is invisible in the declaration file and
+survives a review that only checks the new name exists. Fold this into the same
+pass: `grep -rn "OldName" src/`.
+
+## Argument-count check after changing a function signature
+
+Threading an extra `&out` parameter through a plugin touches the declaration
+*and* every call site. Regex arity counting over the whole file miscounts when
+a doc comment or an earlier declaration contains the same name, so confirm
+real call sites by scanning code lines only (skip lines starting with `//`, `*`,
+`/**`, and require a lowercase/identifier first argument or a known local):
+
+```python
+re.search(rf"(?<![\w.]){name}\s*\(\s*[a-zA-Z_]", line)   # real invocation
+```
+
+Grep for stale references to sources you deleted (`grep -rn "OldName" src/`,
+including header comments) so a removed member is not still described in prose.
+
+## Patching indentation-sensitive code: verify, then repair by line index
+
+The `patch` tool **mangles replacement blocks in two distinct ways**, and the
+second is far more destructive than the first:
+
+1. **Re-indent drift** — it shifts a whole indented region (observed: a nested
+   `try/except` in Python and a UI block in AngelScript both picked up 4 extra
+   spaces, producing `IndentationError` / broken nesting that the first
+   `old_string` match did not reveal).
+2. **Line deletion** — when the block it rewrites spans a function boundary it
+   can swallow the lines *between* the matched regions: observed losing a
+   `return "";`, a closing `}`, and an entire doc-comment + function signature
+   in one edit, leaving the next function's body executing at file scope. This
+   compiles as unbalanced braces, or worse, as valid-looking nonsense.
+
+After any patch to indentation-sensitive or function-adjacent code:
+
+1. Re-read the patched region and compare leading whitespace to the surrounding
+   lines — do not trust the diff summary, it reports success either way.
+2. Check the **line count** of the region you replaced, not just its content:
+   a silently shorter function is the signature of a deletion.
+3. Re-run a syntax/compile check immediately (`python -m py_compile`, or the
+   brace/paren balance pass for `.as`).
+4. If the tool re-applies bad output a second time, stop patching and repair the
+   exact line range by index with a small Python read/modify/write.
+
+Two attempts is the limit; a third `patch` against the same region will fight
+you. Balance checks belong to the same pass — indentation damage in a language
+without significant indentation shows up as unbalanced braces.
+
+**Restore from git instead of hand-repairing a deleted region.** When a patch
+eats lines you did not intend to touch, the canonical text is one command away,
+and hand-retyping a function from memory is how a second, subtler bug gets in:
+
+```bash
+git -C <plugin-dir> show HEAD:src/<path>.as | sed -n '<start>,<end>p'   # canonical body
+git -C <plugin-dir> diff -- <path>                                      # what actually changed
+```
+
+Then splice that exact text back by line index and **prove the repair with a
+structural diff**: `git diff` filtered to non-comment lines must show *only*
+your intended edits. If the repaired function appears in the diff at all, it is
+still not byte-identical to the original — investigate rather than ship it.
+
+## A count constant and its switch/case list must agree
+
+Any "N items in a picker" constant paired with a `switch (index) { case 1..N }`
+is two sources of truth that drift silently — bumping the constant to advertise
+more classes while the switch still returns `""` past the old range yields a
+dropdown whose extra entries are unreachable blanks. Assert the agreement
+mechanically:
+
+```python
+cases = [int(c) for c, _ in re.findall(r'case (\d+): return "(\w+)"', src)]
+count = int(re.search(r"SUPPORTED_COUNT = (\d+)", src).group(1))
+assert max(cases) == count and len(cases) == count, "picker list/count drift"
+```
+
+Run this whenever a picker, index-to-item map, or numbered hotkey table changes.
+
 ## Proven mutation pattern: grid/array replication of an existing block
 
 Source block = block under `EditorContext.Cursor.Coord` (nat3) or a manual

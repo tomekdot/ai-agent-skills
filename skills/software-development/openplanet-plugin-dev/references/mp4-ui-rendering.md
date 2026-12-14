@@ -34,8 +34,13 @@ it isn't there.
 
 ## Things that do NOT exist on MP4 (cost me a recompile)
 
-- `UI::GetCursorScreenPos()` / `UI::SetCursorPos()` — NOT in the MP4 API. Do not
-  use them for manual layout; rely on `Dummy` + `SameLine` + `BeginChild` instead.
+- `UI::SetCursorPos()` / `SetCursorPosX()` / `SetCursorScreenPos()` **do exist**
+  in MP4 1.29.x — do not reject them as absent. The real risks are (a) moving the
+  cursor past submitted content without a following item (`EndChild()` throws a
+  UI assertion), and (b) `SetCursorScreenPos()` inside a `BeginChild` triggering
+  that assertion. Prefer `Dummy` + `SameLine` + `BeginChild` for normal layout;
+  if you must position absolutely, submit an item afterwards. Verify any other
+  cursor getter against `OpenplanetCore.json` before assuming it exists.
 - `UI::IsItemHovered()` — grep of the API doc returns nothing; don't rely on hover
   effects (the plain `BeginChild` card background is static).
 - `DrawList` / `nvg` / `GetWindowDrawList()` — not available in the core MP4 API

@@ -125,3 +125,52 @@ python -c "import json,io; d=json.load(io.open(r'C:/Users/tomekdot/Openplanet4/O
   - `CGameCtnBlock.CoordX/Y/Z` (uint) and `Coord` (nat3) both exist; for math use
     `float(b.CoordX)` etc. `GetBlock` takes `int3`, NOT `nat3`.
 
+## Race / checkpoint / warmup state (verified against Openplanet4.json)
+
+Path: `cast<CGameManiaPlanet>(GetApp()).CurrentPlayground.Players[i]` →
+`cast<CTrackManiaPlayer>` → `player.ScriptAPI` (`CTrackManiaScriptPlayer@`,
+namespace `TrackMania`).
+
+- `ScriptAPI.CurRace` is `CTmRaceResultNod@` (namespace `Game`) with members
+  `Time` (int), `Score` (int), `StuntsScore` (int), `NbRespawns` (int),
+  `Checkpoints` (**`MwFastBuffer<int>`** — checkpoint TIMES, one entry per passed
+  checkpoint; value type, never `@`-handle it). `.Length` is the passed-CP count
+  while running; in arena modes the race nod can reset right after the finish, so
+  a counter that only samples `.Length` per frame can miss the final checkpoint —
+  latch the max and detect the `RaceState` transition to `Finished`.
+- `ScriptAPI.RaceState` enum `ERaceState`: `BeforeStart, Running, Finished,
+  Eliminated`. Also `RaceStartTime` (uint), `LapStartTime` (uint), `IsSpawned`
+  (bool) — usable for a "first N seconds of the race" gate without a server clock.
+- Warmup flag: `CGameCtnNetServerInfo.IsWarmUp` (bool). Community script modes
+  may not set it; combine with a race-start time gate when the rule is
+  "no counting during warmup". `CTrackManiaRaceInterface` also carries
+  `WarmUpRoundCur` / `WarmUpRoundCount` (uint).
+- `CGameCtnChallengeInfo` (MapInfo) has **NO `NbCheckpoints` / checkpoint-count
+  member**. The map's per-lap checkpoint count IS readable elsewhere:
+  `ScriptAPI.Score` (`CTrackManiaScore@`) exposes `LapsNbCheckpoint` (uint) —
+  the total CP the run must pass, finish included. Use it to credit a finished
+  race up to the full count when the buffer reset before you sampled the last CP.
+- Reflection DB namespaces include `TrackMania` and `ShootMania` besides `Game`;
+  script-API classes live there (`ns.TrackMania.<Class>.m[]`), not under `Game`.
+
+### Robust CP-counting recipe (arena / Goal Hunt style modes)
+
+Sampling `CurRace.Checkpoints.Length` alone under-counts and mis-counts in arena
+modes. Combine four signals:
+
+1. **Race reset detection** — a new race begins when `RaceState` enters `Running`
+   from a non-Running state, OR when the buffer `.Length` DROPS below the previous
+   frame (arena respawn can recycle `CurRace` without a state flip). On reset,
+   flush any pending submit of the finished run, then zero the session counter.
+2. **Warmup gate with baseline subtraction** — while inside the gate
+   (`ServerInfo.IsWarmUp` OR `Time::Stamp - raceStartStamp < N`), do NOT count;
+   instead track the buffer value as a baseline. After the gate, count
+   `effective = buffer - baseline` (clamped >= 0). Subtracting the baseline is what
+   stops warmup CP from being counted retroactively the moment the gate lifts.
+3. **Finish credit** — when `RaceState == Finished`, set
+   `effective = max(effective, Score.LapsNbCheckpoint)` so a finish that reset the
+   buffer still credits the full map count (never more than the map total).
+4. **Queue flush before reset** — if a submit is debouncing when the race resets or
+   the map changes, send the finished run's final CP first; otherwise the reset
+   drops it and the server never sees the run.
+

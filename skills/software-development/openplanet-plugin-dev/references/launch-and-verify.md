@@ -66,6 +66,13 @@ defines = ["BETA"]
 
 # Openplanet Plugin Dev — launch & verify commands
 
+> **NEVER kill ManiaPlanet while the user is actively playing.** The user
+> explicitly asked not to (`taskkill` mid-session steals their game). When you
+> need to check compile/load state, ONLY read `Openplanet.log` — do not launch,
+> kill, or relaunch the game. Ask the user to do the in-game reload
+> (F3 → Ctrl+Shift+R) themselves, then hand you the log. Folder plugins read
+> source live, so a reload picks up your `.as` edits without a relaunch.
+
 Copy-paste recipes for the MP4 dev loop. Paths are Windows; run the terminal
 commands from the Hermes bash shell (POSIX paths work).
 
@@ -98,7 +105,7 @@ A full restart (kill + relaunch) is the most reliable reload.
 
 ## Verify the plugin compiled & loaded (read the log, don't fight focus)
 
-```
+```bash
 # clear log first for a clean run
 > "C:\Users\tomekdot\Openplanet4\Openplanet.log"
 # then after launch, check for compile errors
@@ -109,6 +116,15 @@ grep -iE "TMNews|maniacalendar" "C:\Users\tomekdot\Openplanet4\Openplanet.log"
 # lag check (should be EMPTY)
 grep "laggy" "C:\Users\tomekdot\Openplanet4\Openplanet.log"
 ```
+
+> **Gotcha — `Loaded plugin 'x'` does NOT mean it compiled.** Openplanet logs
+> `Loaded plugin 'x' (version …)` for the *metadata* even when the script
+> failed. A real failure shows `Script compilation failed!` on the line right
+> after `Loaded plugin`. Always grep for `ERR :` / `Script compilation failed`
+> — that is the true signal, not the "Loaded" line. Also: after the user does a
+> reload, re-check the *newest* timestamp in the log — if the compile errors you
+> see still carry the old timestamp, the reload didn't recompile your plugin
+> (or the user's "reload" didn't pick up the edit). Ask for a fresh reload.
 
 ## Sanity-check a plugin before launching (brace/paren balance)
 

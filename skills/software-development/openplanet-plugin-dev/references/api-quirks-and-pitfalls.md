@@ -318,18 +318,22 @@ Use `is null` — AngelScript's null-comparison operator for handles.
 
 ---
 
-### 🧱 Trackmania Block Dimensions
+### 📦 JSON / dictionary / array compile traps (MapGit plugin)
 
-Standard blocks are **32 × 32 × 8** (X × Z × Y) in world units.
+These fail the whole-file compile and are easy to miss because they look like
+Python/JS:
 
-```angelscript
-const float BLOCK_XZ = 32.0f;
-const float BLOCK_Y  = 8.0f;
+- **No `array<T>.reverse()`** → `ERR: No matching symbol 'reverse'`. Iterate
+  backwards instead: `for (int i = int(root.Length)-1; i >= 0; i--) arr.InsertLast(root[i]);`
+- **No `{ "k": v }` object literals** → `ERR: Expected '}' or ','` / `Instead
+  found ':'`. Build a `dictionary` explicitly:
+  `dictionary h; h["Content-Type"] = "application/json"; req.Headers = h;`
+- **`Json::Value` is NOT a `string`** — `v.Get("k","")` returns a `Json::Value`,
+  not a `string`. Concatenating it into `UI::Text(...)` gives ambiguous
+  `string + X` overloads and `No matching signatures to 'UI::Text(const int)'`.
+  Coerce: `string s = v.Get("k", "");` and for nested values `Json::Write(v)`.
+- **`array<T>.contains()` unreliable** → use `if (arr.find(k) < 0)`.
 
-int gx = int(Math::Floor(worldPos.x / BLOCK_XZ));
-int gy = int(Math::Floor(worldPos.y / BLOCK_Y));
-int gz = int(Math::Floor(worldPos.z / BLOCK_XZ));
-```
+See `openplanet-anglescript-pitfalls` §18 for the full MapGit error log.
 
----
 

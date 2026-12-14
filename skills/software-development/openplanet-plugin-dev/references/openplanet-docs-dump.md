@@ -913,6 +913,55 @@ Openplanet is compatible with:
 
 This document lists the changes and updates across different versions of Openplanet.
 
+## [1.29.14] - 2026-08 (beta, ~17 days ago) (for Maniaplanet 4)
+
+> User-supplied changelog (beta). Useful for plugin authors: know what new API
+> surface exists and what was deprecated.
+
+### Added
+*   `maniaplanet://openplanet/...` URL handlers for plugins
+*   New "Play" plugin to handle `maniaplanet://openplanet/play/...` URLs
+*   Button in Plugin Manager to open a plugin's settings
+*   `SimulationStep()` callback
+*   `/openplanet:official` command-line flag (open official mode)
+*   `[SettingAlias key=".."]` for aliasing (old) plugin setting variable names
+*   `PluginSetting::Render` — render settings in UI manually
+*   UI sliders/inputs: `SliderInt64`, `SliderUint`, `SliderUint64`,
+    `VSliderInt64`, `VSliderUint`, `VSliderUint64`, `InputInt64`, `InputUint`,
+    `InputUin64`, `InputDouble`, `DragInt64`, `DragUint`, `DragUint64`
+*   Missing flags in `UI::InputTextFlags`
+*   `UI::IsItemDeactivatedAfterEdit`
+*   `Meta::UrlProtocol`, `Meta::FromUrlProtocol`, `Meta::FromPluginUrlProtocol`
+*   `Meta::Plugin::HasVisibleSettings`
+*   `Net::ParseUrlEncodedForm` and `Net::WriteUrlEncodedForm` — (de)serialize
+    `application/x-www-form-urlencoded` data
+*   `Time::MilliStamp` and `Time::MicroStamp`
+*   Ability to add a body to `NadeoServices::Delete` (some Nadeo endpoints use it)
+*   Warning notifications when plugins disable/enable/unload/reload/load other
+    plugins (overridable with `script.controls_other_plugins` in `info.toml`)
+*   `supported_games` to `info.toml` (rarely needed — avoid it)
+*   Maniaplanet server load file-size support in `InfiniteEmbedSize`
+
+### Updated
+*   AngelScript
+*   libcurl; **openssl replaced with mbedtls**
+*   Some plugin-setting routines optimized
+
+### Changed
+*   `string::Join` and `string::Repeat` **moved to the `Text` namespace**
+    (use `Text::Join` / `Text::Repeat` now)
+
+### Deprecated
+*   `Net::SecureSocket` → use `Net::Socket` with `secure = true` in `Connect()`
+
+### Fixed
+*   `.zip.loc` files showing in BigDecor texture-mod list
+*   Being able to remove shipped plugins from settings
+*   Missing error when defining 2 settings with same name in different
+    namespaces (now throws explicitly)
+*   Minor dev state issue when a plugin contains no source files
+*   Log window stopping output after a null byte
+
 ## [1.29.5] - 2026-04-17 (for Maniaplanet 4)
 
 ### Added

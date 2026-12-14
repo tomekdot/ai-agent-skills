@@ -6,6 +6,15 @@
 - `Plugins-Archive/` = skipped entirely by Openplanet (use to disable without deleting).
 - Same plugin in both `Plugins/` and `Plugins-Developer/` -> loads TWICE.
 
+## Tidy a one-off file pile without losing anything
+
+When asked to clean a project root, archive rather than delete:
+
+1. Check references first: `grep -rl --include='*.md' --include='*.ps1' --include='*.as' -F "<name>" .` for each candidate. Only unreferenced one-off helpers/reports move.
+2. `mkdir -p _archive/<topic>` and `mv` the candidates there. Leave configs, docs referenced by `AGENTS.md`, and game-generated `.log`/`.ini`/reflection JSON in place.
+3. Write `_archive/README.md` stating what the files are, that nothing loads them at runtime, and how to restore them. Give an existing `_quarantine/` the same short note if present.
+4. Report the exact moved list and state plainly that nothing was deleted.
+
 ## Backup before any bulk move
 ```bash
 cd /c/Users/tomekdot/Openplanet4
@@ -33,6 +42,26 @@ for p in TrackGeneratorExtended pursuit-plus-new green-split-dev pursuit-plus \
   [ -d "Plugins/$p" ] && mv -f "Plugins/$p" "Plugins-Archive/$p"
 done
 ```
+
+## Rename a folder plugin while the game is running
+
+- Do not try `os.rename`/`mv` on `Plugins/<old>`: the running game holds handles
+  and Windows raises `WinError 32`. Copy the whole tree instead (`shutil.copytree`,
+  including `.git`) to `Plugins/<new>`, then edit the copy.
+- Openplanet binds `IO::FromStorageFolder` to the plugin FOLDER name. Copy
+  `PluginStorage/<old>/*` into `PluginStorage/<new>/` before the first reload, or
+  the save file is orphaned even if its filename stays the same.
+- Disable the old folder by renaming its `info.toml` to `info.toml.disabled`.
+  Leaving the folder present with NO `info.toml` is worse: Openplanet logs
+  `ERROR: Unable to load plugin '<old>' because "info.toml" is missing`. Once the
+  new plugin is confirmed loaded, delete the old folder so no stale error remains.
+- Update `info.toml [meta] name`, README/AGENTS.md paths, UI title/menu strings,
+  log prefixes and settings descriptions in the copy. Keep deployed Worker/D1
+  names, the save-file name and uppercase badge codes unchanged for data
+  continuity, and say so in the project docs.
+- Reload scripts and verify `Loaded plugin '<new>'` with no `ERR :`. A stale
+  `Missing site ID on plugin '<old>'` warning from the plugin manager cache can
+  persist until restart; dev plugins intentionally have no `siteid`.
 
 ## Disable gotchas (what does NOT work)
 - `info.toml [meta] disabled = true` -> IGNORED, plugin still loads.

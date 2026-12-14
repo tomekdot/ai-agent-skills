@@ -88,6 +88,15 @@ void RenderDebugWindow() {
 | 📜 History | Data tables, map visits, recorded events |
 | 📋 Reference | Static reference data (nodes, calibration tables) |
 
+### 🛠️ Admin diagnostics for users who cannot read the log
+
+When the user says they cannot read `Openplanet.log` or wants errors "for admin", add a settings-gated diagnostic window instead of asking them to parse the log:
+
+- `[Setting category="Advanced" name="Debug overlay"] bool S_Debug = false;` plus a `RenderMenu()` entry (`Icons::Info + " Debug"`) that toggles `g_showDebug`.
+- Keep a rolling `array<string> g_debugErrors`; append at every real failure site (HTTP status != 200, null request handle, parse failure) with `Time::Stamp` and a short source tag, then `print("[plugin][ERR] " + line)` so the log has one searchable line per failure.
+- Render the last 8 errors newest-first in the window beside live state (mode, busy flag, selected item, identity/map), with `Log state` and `Run sync now` buttons. Keep the panel read-only with respect to gameplay state.
+- Gate both the window and the menu entry on `S_Debug`; the player-facing status line stays one short `g_status` message.
+
 ---
 
 ## 🌙 Lunar Calendar & Date Conversion
@@ -610,6 +619,67 @@ void SaveData() {
     Json::ToFile(IO::FromStorageFolder("grid-explorer/" + mapUid + ".json"), root);
 }
 ```
+
+### `IO::FromStorageFolder` is bound to the RUNNING plugin's folder name
+
+`IO::FromStorageFolder("sub/x.json")` resolves to
+`Openplanet4/PluginStorage/<FOLDER>/sub/x.json` where `<FOLDER>` is the
+**folder name of the currently loaded plugin**, not `[meta] name` in
+`info.toml`. Rename the plugin folder (`foo` → `foo-dev`) and every
+previously-written path silently becomes orphaned.
+
+This bites hardest when a **second, external process** writes into that tree
+(Python model server, trainer, exporter). It has no way to ask the game for
+the folder name, so it hardcodes a guess — and when that guess is wrong the
+writer succeeds, the reader finds nothing, and both sides look healthy.
+Symptoms: the external tool reports writing fine while the plugin UI shows
+`unknown` forever.
+
+Rules:
+
+- Derive the folder from the plugin directory that actually ships the tools,
+  and if both a release and a `-dev` build exist, **write to both** rather than
+  guessing which one is loaded.
+- When an external producer and an in-game consumer share storage, verify the
+  handoff end-to-end once: write a known payload, confirm the consumer's path
+  resolves to that exact file (`IO::FileExists` + print the resolved path once
+  to the log) before trusting any inference built on top of it.
+- A plugin folder whose name differs from `info.toml`'s `name` is normal during
+  dev — treat the *folder* as the storage key everywhere.
+
+---
+
+### Gate on file FRESHNESS, not just existence
+
+A shared storage file **outlives the process that writes it**. `FileExists()` is true
+forever after the producer stops, so "file present" is not evidence that the value is
+current — and a plugin that renders it as live state will confidently display a
+result from months ago as if it were happening now. It type-checks, looks plausible,
+and is the single most misleading failure mode in this whole pattern, because nothing
+errors: the reader is working exactly as written.
+
+Mandatory when an **external process** (model server, trainer, exporter) writes the file:
+
+- Have the producer stamp the payload with wall-clock time (`time.time()` on the Python
+  side) and have the consumer compare it against `Time::Stamp()` — same epoch, seconds.
+  Do NOT use `Time::Now`: that is milliseconds since script start, not wall clock.
+- Reject anything older than a small window (single-digit seconds is usually right for
+  live telemetry) and say so in the UI — show the age, name the command that produces
+  fresh data, and never render a rejected value in the place the live value goes.
+- A missing/unparseable timestamp means **untrusted**, not "assume fresh".
+- Render the age compactly with your own helper ("45 s", "12 min", "135 days").
+  `Time::Format` renders a raw interval and degrades badly past an hour.
+
+Diagnostic that settles "is the fix live?": compare the producer's file mtime against
+`Time::Stamp()` (or just read the JSON and look at its `timestamp`) before touching
+plugin code. A months-old stamp plus a closed producer port means the *window* is the
+problem, not the detection logic — and no amount of fixing the resolver will change
+what the user is looking at.
+
+Corollary for ML/inference-backed features: a model with per-class scores of `0.00` and
+low macro-F1 is not a live-detector, it is a data collector. Surface its health in the
+UI next to its output, so a poor prediction is visibly poor rather than silently
+confident.
 
 ---
 
