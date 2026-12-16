@@ -24,6 +24,7 @@ AI Agent skills by tomekdot — works with any agent (Hermes, Claude Code, Codex
 
 | Skill | Folder | What it does |
 |---|---|---|
+| 💣 Bomb Tag / Zone Arena | `bomb-tag/` | ManiaPlanet 4 / TrackMania 2020 arena mode built from legacy MediaTracker Manialink HUD + zone triggers, Cloudflare Worker and D1 |
 | 🎮 ManiaPlanet Items Organizer | `maniaplanet-items-organizer/` | Organize ManiaPlanet/TM2020 Item Sets by size tier (Large/Medium/Small) and thematic category (Stadium, Terrain, Decoration, Gameplay, etc.) |
 | 🗺️ TM MapGen | `tm-mapgen/` | Generate TrackMania maps from a prompt ("tech map difficulty 3") with the personal TMMapGen pipeline |
 
